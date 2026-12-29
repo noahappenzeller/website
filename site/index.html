@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Städtetrip 2027</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧳</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <noscript>Für diese Seite muss JavaScript eingeschaltet sein.</noscript>
+
+    <section id="view-code" class="gate" hidden>
+      <h1>Städtetrip 2027</h1>
+      <p>Gib den Zugangscode ein.</p>
+      <form id="code-form">
+        <input id="code" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Zugangscode" aria-describedby="code-msg" required>
+        <button class="primary" type="submit">Weiter</button>
+      </form>
+      <p id="code-msg" class="msg" role="alert"></p>
+    </section>
+
+    <section id="view-name" class="gate" hidden>
+      <h1>Wer bist du?</h1>
+      <p id="name-deadline"></p>
+      <ul id="names"></ul>
+    </section>
+
+    <section id="view-cal" hidden>
+      <header>
+        <div>
+          <h1 id="cal-title"></h1>
+          <p id="cal-sub"></p>
+        </div>
+        <button id="switch" class="link" type="button"></button>
+      </header>
+      <div id="results" hidden></div>
+      <div class="cal">
+        <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+        <div id="grid" role="group" aria-label="Kalender"></div>
+      </div>
+      <div id="legend"></div>
+      <label id="cannot-row"><input type="checkbox" id="cannot"> Ich kann in diesem Zeitraum gar nicht</label>
+      <div id="bar">
+        <span id="bar-text" role="status"></span>
+        <button id="save" class="primary" type="button">Speichern</button>
+      </div>
+    </section>
+
+    <p id="load" class="gate">Lädt…</p>
+  </main>
+  <div id="toast" role="status"></div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
