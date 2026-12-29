@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const COLORS = ["#1d6fe0", "#c2410c", "#15803d", "#7c3aed", "#be185d", "#0e7490"];
 const DAY = 86400000;
+const TOUCH = matchMedia("(pointer: coarse)").matches;
 
 const store = {
   get(k) { try { return localStorage.getItem("trip." + k); } catch { return null; } },
@@ -234,7 +235,7 @@ function renderBar(mine) {
   $("save").textContent = saving ? "Speichert…" : "Speichern";
   $("bar-text").textContent =
     cannot ? (dirty ? "Kann gar nicht, noch nicht gespeichert" : "Gespeichert: kann gar nicht")
-    : !n ? "Tippe oder ziehe über die Tage, an denen du kannst."
+    : !n ? (TOUCH ? "Tippe Tage an, oder halte und ziehe darüber." : "Klicke oder ziehe über die Tage, an denen du kannst.")
     : dirty ? `${plural(n)}, noch nicht gespeichert`
     : mine && mine.done ? `${plural(n)} gespeichert` : plural(n);
 }
@@ -285,35 +286,67 @@ const cellAt = (x, y) => {
   return c ? Number(c.dataset.i) : null;
 };
 const grid = $("grid");
+/* Maus: sofort malen. Finger: senkrecht wischen scrollt die Seite, seitwärts wischen
+   oder kurz halten und dann ziehen markiert Tage, antippen schaltet einen Tag um. */
+const HOLD_MS = 220, SLOP = 8;
+
+function startPaint() {
+  clearTimeout(drag.timer);
+  drag.active = true;
+  cells[drag.anchor].classList.remove("press");
+  try { grid.setPointerCapture(drag.id); } catch {}
+  cannot = false;
+  paint(drag.anchor, drag.current, drag.adding, drag.base);
+  renderCal();
+}
+function dropDrag() {
+  clearTimeout(drag.timer);
+  cells[drag.anchor].classList.remove("press");
+  drag = null;
+}
+
 grid.addEventListener("pointerdown", (e) => {
-  if (data.closed || saving || drag || e.button !== 0) return;
+  if (data.closed || saving || drag || e.button !== 0 || !e.isPrimary) return;
   const i = cellAt(e.clientX, e.clientY);
   if (i === null) return;
-  drag = { id: e.pointerId, anchor: i, current: i, adding: !days.has(i), base: new Set(days), wasCannot: cannot };
-  grid.setPointerCapture(e.pointerId);
-  cannot = false;
-  paint(i, i, drag.adding, drag.base);
-  renderCal();
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, anchor: i, current: i, adding: !days.has(i), base: new Set(days), wasCannot: cannot, active: false };
+  if (e.pointerType === "mouse") return startPaint();
+  cells[i].classList.add("press");
+  drag.timer = setTimeout(() => { startPaint(); navigator.vibrate?.(10); }, HOLD_MS);
 });
 grid.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.active) {
+    const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
+    if (dy > SLOP && dy >= dx) return dropDrag();
+    if (dx <= SLOP) return;
+    startPaint();
+  }
+  // Am Rand mitscrollen, damit man auch über den sichtbaren Teil hinaus ziehen kann.
+  if (e.clientY > $("bar").getBoundingClientRect().top - 20) scrollBy(0, 10);
+  else if (e.clientY < 30) scrollBy(0, -10);
   const i = cellAt(e.clientX, e.clientY);
   if (i === null || i === drag.current) return;
   drag.current = i;
   paint(drag.anchor, i, drag.adding, drag.base);
   renderCal();
 });
+// Während des Malens darf die Seite nicht mitscrollen.
+grid.addEventListener("touchmove", (e) => { if (drag?.active && e.cancelable) e.preventDefault(); }, { passive: false });
+grid.addEventListener("contextmenu", (e) => { if (!data.closed) e.preventDefault(); });
 grid.addEventListener("pointerup", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  const { anchor, current, adding } = drag;
-  drag = null;
+  const { anchor, current, adding, active } = drag;
+  dropDrag();
+  if (!active) return toggle(anchor);
   finish(anchor, current, adding);
   renderCal();
 });
 grid.addEventListener("pointercancel", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  days = drag.base; cannot = drag.wasCannot; drag = null;
-  renderCal();
+  const { base, wasCannot, active } = drag;
+  dropDrag();
+  if (active) { days = base; cannot = wasCannot; renderCal(); }
 });
 // Tastatur: Enter und Leertaste lösen click mit detail 0 aus, die Maus läuft über pointer-Events.
 grid.addEventListener("click", (e) => {
