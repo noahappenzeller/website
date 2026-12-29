@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Bestenliste</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      font-family: system-ui;
+      background: #0b1220;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 400px;
+      margin-top: 20px;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #333;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🏆 Bestenliste</h1>
+<table>
+  <thead>
+    <tr>
+      <th>Rang</th>
+      <th>Name</th>
+      <th>Score</th>
+    </tr>
+  </thead>
+  <tbody id="leaderboard"></tbody>
+</table>
+
+<script>
+const SUPABASE_URL = "https://ouubpitmrbsshgjeruhh.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Z1lvDV8x1S1y91Llrn_Jeg_5YNuvanN";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+async function loadLeaderboard() {
+  const { data, error } = await sb
+    .from("leaderboard")   // ✅ WICHTIG
+    .select("name, best_score")
+    .order("best_score", { ascending: false })
+    .limit(20);
+
+  if (error) {
+    console.log(error);
+    return;
+  }
+
+  const tbody = document.getElementById("leaderboard");
+  tbody.innerHTML = "";
+
+  data.forEach((row, index) => {
+    const tr = document.createElement("tr");
+    // textContent statt innerHTML: Namen stammen von Besuchern und dürfen kein HTML ausführen
+    [index + 1, row.name, row.best_score].forEach((value) => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+loadLeaderboard();
+</script>
+
+</body>
+</html>

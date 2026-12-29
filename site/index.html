@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>noahappenzeller.ch — Snake</title>
+
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(circle at 30% 20%, #111827, #060a14 60%);
+      color: #e5e7eb;
+      padding: 18px;
+    }
+    .wrap { width: min(860px, 100%); display: grid; gap: 14px; justify-items: center; }
+    .card {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+      backdrop-filter: blur(10px);
+    }
+    h1 { margin: 0 0 6px 0; font-size: 22px; }
+    p { margin: 6px 0 0 0; opacity: .9; line-height: 1.4; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-top:12px; }
+    .stats { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .pill {
+      background: rgba(0,0,0,0.28);
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 14px;
+    }
+
+    .nameRow { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+    input {
+      flex: 1 1 220px;
+      min-width: 180px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(0,0,0,0.25);
+      color: #e5e7eb;
+      outline: none;
+      font-weight: 650;
+    }
+    input::placeholder { color: rgba(229,231,235,0.6); }
+
+    a.btn, button, .btn {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08);
+      color: #e5e7eb;
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 800;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    a.btn:hover, button:hover, .btn:hover { background: rgba(255,255,255,0.12); }
+
+    .hint { font-size: 13px; opacity: .8; margin-top: 10px; }
+
+    canvas {
+      width: min(560px, 100%);
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      display: block;
+      box-shadow: 0 16px 60px rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #0b1220;
+      touch-action: none;
+    }
+
+    .controls {
+      width: min(560px, 100%);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: 56px 56px 56px;
+      grid-template-rows: 56px 56px 56px;
+      gap: 10px;
+      justify-content: start;
+    }
+    .dpad .btn { display: grid; place-items: center; font-size: 18px; }
+    .dpad .empty { visibility: hidden; }
+
+    .actions { display: grid; gap: 10px; justify-content: end; }
+    .actions .btn { padding: 14px 14px; font-size: 14px; }
+
+    @media (max-width: 520px) {
+      body { padding: 14px; }
+      h1 { font-size: 20px; }
+      .controls { grid-template-columns: 1fr; }
+      .actions { justify-content: stretch; }
+      .actions .btn { width: 100%; }
+      .dpad { justify-content: center; }
+    }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Hallo und willkommen auf meiner Website 👋</h1>
+      <p>Momentan ist sie noch in Konstruktion 🚧</p>
+      <p>Damit das Warten nicht langweilig wird: hier ist Snake 😄</p>
+
+      <div class="nameRow">
+        <input id="playerName" maxlength="20" placeholder="Dein Name (für die Bestenliste)..." />
+        <a class="btn" href="leaderboard.html">🏆 Bestenliste</a>
+      </div>
+
+      <div class="row">
+        <div class="stats">
+          <div class="pill">Score: <span id="score">0</span></div>
+          <div class="pill">Best (lokal): <span id="best">0</span></div>
+          <div class="pill">Speed: <span id="speed">1.0x</span></div>
+          <div class="pill" id="status">Bereit ✅</div>
+        </div>
+        <button id="restartBtn">Neu starten</button>
+      </div>
+
+      <div class="hint">Desktop: Pfeiltasten / WASD • Mobile: Buttons oder Swipe • Space = Pause • R = Restart</div>
+      <div class="hint" id="saveInfo"></div>
+    </div>
+
+    <canvas id="game" width="560" height="560" aria-label="Snake Game"></canvas>
+
+    <div class="controls">
+      <div class="dpad" aria-label="Steuerkreuz">
+        <div class="btn empty"></div>
+        <div class="btn" data-dir="up">▲</div>
+        <div class="btn empty"></div>
+
+        <div class="btn" data-dir="left">◀</div>
+        <div class="btn" data-dir="pause">⏯</div>
+        <div class="btn" data-dir="right">▶</div>
+
+        <div class="btn empty"></div>
+        <div class="btn" data-dir="down">▼</div>
+        <div class="btn empty"></div>
+      </div>
+
+      <div class="actions">
+        <div class="btn" id="pauseBtn">Pause / Weiter</div>
+        <div class="btn" id="restartBtn2">Restart</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ✅ Supabase Setup
+    const SUPABASE_URL = "https://ouubpitmrbsshgjeruhh.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Z1lvDV8x1S1y91Llrn_Jeg_5YNuvanN";
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+    const nameInput = document.getElementById("playerName");
+    const saveInfo = document.getElementById("saveInfo");
+
+    // Name lokal merken
+    nameInput.value = localStorage.getItem("snake_name") || "";
+    nameInput.addEventListener("input", () => {
+      localStorage.setItem("snake_name", nameInput.value.trim());
+    });
+
+    async function saveScoreOnline(finalScore) {
+      const name = (nameInput.value || "").trim();
+      if (!name) { saveInfo.textContent = "ℹ️ Gib einen Namen ein, dann wird dein Score online gespeichert."; return; }
+
+      saveInfo.textContent = "⏳ Speichere Score online…";
+      const { error } = await sb.from("score").insert([{ name, score: finalScore }]);
+
+      if (error) {
+        console.log(error);
+        saveInfo.textContent = "❌ Konnte nicht speichern (prüfe RLS/Policies).";
+      } else {
+        saveInfo.textContent = "✅ Score gespeichert! Schau in die Bestenliste.";
+      }
+    }
+  </script>
+
+  <script>
+    // 🐍 Snake Game
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const speedEl = document.getElementById("speed");
+    const statusEl = document.getElementById("status");
+    const restartBtn = document.getElementById("restartBtn");
+    const restartBtn2 = document.getElementById("restartBtn2");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    const GRID = 20;
+    const CELL = canvas.width / GRID;
+    const START_LEN = 4;
+
+    let snake, dir, nextDir, food, score, best, tickMs, timer, paused, gameOver;
+
+    best = Number(localStorage.getItem("snake_best") || 0);
+    bestEl.textContent = best;
+
+    function randCell() { return { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) }; }
+    function sameCell(a, b) { return a.x === b.x && a.y === b.y; }
+
+    function spawnFood() {
+      let f;
+      do { f = randCell(); } while (snake.some(s => sameCell(s, f)));
+      return f;
+    }
+
+    function setStatus(text) { statusEl.textContent = text; }
+
+    function reset() {
+      snake = [];
+      const start = { x: Math.floor(GRID / 2), y: Math.floor(GRID / 2) };
+      for (let i = 0; i < START_LEN; i++) snake.push({ x: start.x - i, y: start.y });
+
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score = 0;
+      paused = false;
+      gameOver = false;
+      tickMs = 125;
+
+      food = spawnFood();
+
+      scoreEl.textContent = score;
+      speedEl.textContent = "1.0x";
+      setStatus("Läuft ▶️");
+      saveInfo.textContent = "";
+
+      if (timer) clearInterval(timer);
+      timer = setInterval(tick, tickMs);
+      draw();
+    }
+
+    function endGame() {
+      gameOver = true;
+      setStatus("Game Over 💀 (Restart)");
+      draw(true);
+
+      // ✅ Online speichern (einmalig)
+      saveScoreOnline(score);
+    }
+
+    function togglePause() {
+      if (gameOver) return;
+      paused = !paused;
+      setStatus(paused ? "Pause ⏸️" : "Läuft ▶️");
+      draw();
+    }
+
+    function setDirection(dx, dy) {
+      if (dir.x === -dx && dir.y === -dy) return;
+      nextDir = { x: dx, y: dy };
+    }
+
+    function tick() {
+      if (paused || gameOver) return;
+
+      const mult = 1.0 + Math.min(2.0, score * 0.06);
+      const newTick = Math.max(55, Math.floor(125 / mult));
+      if (newTick !== tickMs) {
+        tickMs = newTick;
+        clearInterval(timer);
+        timer = setInterval(tick, tickMs);
+        speedEl.textContent = `${mult.toFixed(1)}x`;
+      }
+
+      dir = nextDir;
+      const head = snake[0];
+      const newHead = { x: head.x + dir.x, y: head.y + dir.y };
+
+      if (newHead.x < 0 || newHead.x >= GRID || newHead.y < 0 || newHead.y >= GRID) { endGame(); return; }
+      if (snake.some(s => sameCell(s, newHead))) { endGame(); return; }
+
+      snake.unshift(newHead);
+
+      if (sameCell(newHead, food)) {
+        score += 1;
+        scoreEl.textContent = score;
+        food = spawnFood();
+
+        if (score > best) {
+          best = score;
+          bestEl.textContent = best;
+          localStorage.setItem("snake_best", String(best));
+        }
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function draw(overlay = false) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#0b1220";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      for (let i = 1; i < GRID; i++) {
+        ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(canvas.width, i * CELL); ctx.stroke();
+      }
+
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc((food.x + 0.5) * CELL, (food.y + 0.5) * CELL, CELL * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < snake.length; i++) {
+        const s = snake[i];
+        const pad = i === 0 ? 2 : 4;
+        ctx.fillStyle = (i === 0) ? "#e107f5" : "#af30ba";
+        ctx.fillRect(s.x * CELL + pad, s.y * CELL + pad, CELL - pad*2, CELL - pad*2);
+      }
+
+      if (paused || overlay) {
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "800 28px system-ui";
+        ctx.fillText(overlay ? "Game Over" : "Pause", canvas.width / 2, canvas.height / 2 - 8);
+        ctx.font = "500 14px system-ui";
+        ctx.fillText("Space = weiter • Restart = Neustart", canvas.width / 2, canvas.height / 2 + 22);
+      }
+    }
+
+    // Keyboard
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "arrowup" || k === "w") setDirection(0, -1);
+      else if (k === "arrowdown" || k === "s") setDirection(0, 1);
+      else if (k === "arrowleft" || k === "a") setDirection(-1, 0);
+      else if (k === "arrowright" || k === "d") setDirection(1, 0);
+      else if (k === " ") { e.preventDefault(); togglePause(); }
+      else if (k === "r") reset();
+    });
+
+    // Touch Buttons
+    document.querySelectorAll("[data-dir]").forEach(el => {
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const d = el.getAttribute("data-dir");
+        if (d === "up") setDirection(0, -1);
+        if (d === "down") setDirection(0, 1);
+        if (d === "left") setDirection(-1, 0);
+        if (d === "right") setDirection(1, 0);
+        if (d === "pause") togglePause();
+      });
+    });
+
+    restartBtn.addEventListener("click", reset);
+    restartBtn2.addEventListener("click", reset);
+    pauseBtn.addEventListener("click", togglePause);
+
+    // Swipe on canvas
+    let touchStart = null;
+    canvas.addEventListener("touchstart", (ev) => {
+      ev.preventDefault();
+      const t = ev.touches[0];
+      touchStart = { x: t.clientX, y: t.clientY };
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", (ev) => {
+      ev.preventDefault();
+      if (!touchStart) return;
+      const t = ev.changedTouches && ev.changedTouches[0];
+      if (!t) { touchStart = null; return; }
+      const dx = t.clientX - touchStart.x;
+      const dy = t.clientY - touchStart.y;
+      const absX = Math.abs(dx), absY = Math.abs(dy);
+      const THRESH = 24;
+      if (absX < THRESH && absY < THRESH) { touchStart = null; return; }
+
+      if (absX > absY) setDirection(dx > 0 ? 1 : -1, 0);
+      else setDirection(0, dy > 0 ? 1 : -1);
+
+      touchStart = null;
+    }, { passive: false });
+
+    reset();
+  </script>
+</body>
+</html>
