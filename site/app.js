@@ -134,12 +134,68 @@ function deadlineText() {
 }
 
 function renderNames() {
+  const withPhoto = data.hasPhoto && !photoFailed;
+  $("name-hint").textContent = `${TOUCH ? "Tippe" : "Klicke"} auf ${withPhoto ? "dich im Foto oder auf " : ""}deinen Namen.`;
   $("name-deadline").textContent = deadlineText();
-  $("names").replaceChildren(...data.people.map((p) => {
-    const b = el("button", { type: "button" }, dot(p.color), p.name, el("small", { textContent: p.done ? "eingetragen" : "" }));
-    b.addEventListener("click", () => { me = p.name; store.set("name", me); loadMine(); route(); scrollTo(0, 0); });
-    return el("li", {}, b);
+  const parts = data.people.map(() => []);   // alles, was zu einer Person gehört, leuchtet gemeinsam auf
+  const wire = (n, i) => {
+    parts[i].push(n);
+    const hot = (on) => parts[i].forEach((x) => x.classList.toggle("hot", on));
+    n.addEventListener("pointerenter", () => hot(true));
+    n.addEventListener("pointerleave", () => hot(false));
+    n.addEventListener("pointercancel", () => hot(false));
+    n.addEventListener("click", () => { hot(true); setTimeout(() => choose(data.people[i].name), 160); });
+    n.style.setProperty("--c", data.people[i].color);
+    return n;
+  };
+  $("names").replaceChildren(...data.people.map((p, i) => {
+    const b = el("button", { type: "button" }, dot(p.color), p.name, el("small", { textContent: p.done ? "\u2713" : "" }));
+    if (p.done) b.setAttribute("aria-label", `${p.name}, hat schon eingetragen`);
+    return el("li", {}, wire(b, i));
   }));
+  $("photo").hidden = !withPhoto;
+  if (withPhoto) renderPhoto(wire);
+}
+
+function choose(name) {
+  if (me) return;
+  me = name;
+  store.set("name", me);
+  loadMine();
+  route();
+  scrollTo(0, 0);
+}
+
+/* Gruppenfoto: pro Person eine unsichtbare Fläche über dem ganzen Körper, ein Ring ums Gesicht
+   und ein Namensschild. Foto und Positionen kommen erst nach dem Code aus der Datenbank. */
+const PHOTO_W = 1287, PHOTO_H = 1222;
+let photoSrc = null, photoFailed = false;
+function svg(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+function renderPhoto(wire) {
+  const img = el("img", { alt: "", draggable: false });
+  if (photoSrc) img.src = photoSrc;
+  else rpc("trip_photo", { p_code: code }).then((r) => {
+    if (!r.ok || !r.photo) throw new Error("photo");
+    photoSrc = r.photo;
+    img.src = photoSrc;
+  }).catch(() => { photoFailed = true; if (!$("view-name").hidden) renderNames(); });
+  const map = svg("svg", { viewBox: `0 0 ${PHOTO_W} ${PHOTO_H}` });
+  const tags = [];
+  data.people.map((p, i) => ({ p, i })).filter((x) => x.p.spot).sort((a, b) => a.p.spot.z - b.p.spot.z).forEach(({ p, i }) => {
+    const { poly, face, label } = p.spot;
+    const g = wire(svg("g", {}), i);
+    g.append(svg("polygon", { points: poly.join(" ") }), svg("circle", { cx: face[0], cy: face[1], r: face[2] }));
+    map.append(g);
+    const t = wire(el("button", { type: "button", className: "tag", tabIndex: -1, textContent: p.name + (p.done ? " \u2713" : "") }), i);
+    t.style.left = (label[0] / PHOTO_W) * 100 + "%";
+    t.style.top = (label[1] / PHOTO_H) * 100 + "%";
+    tags.push(t);
+  });
+  $("photo").replaceChildren(img, map, ...tags);
 }
 
 $("switch").addEventListener("click", () => {

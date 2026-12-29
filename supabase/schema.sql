@@ -12,6 +12,7 @@ create table if not exists trip.config (
   end_day   date not null,
   deadline  timestamptz not null,
   min_run   int not null default 2,
+  photo     text,                      -- Gruppenfoto als data-URL
   check (end_day > start_day)
 );
 
@@ -20,6 +21,7 @@ create table if not exists trip.people (
   sort       int not null,
   days       date[] not null default '{}',
   cannot     boolean not null default false,
+  spot       jsonb,                    -- Position im Foto: poly, face, label, z
   updated_at timestamptz
 );
 
@@ -62,10 +64,11 @@ language sql stable security definer set search_path = '' as $$
     'now', now(),
     'closed', now() > c.deadline,
     'minRun', c.min_run,
+    'hasPhoto', c.photo is not null,
     'people', (
       select json_agg(json_build_object(
         'name', p.name, 'days', p.days, 'cannot', p.cannot,
-        'done', p.updated_at is not null) order by p.sort)
+        'done', p.updated_at is not null, 'spot', p.spot) order by p.sort)
       from trip.people p)
   ) from trip.config c
 $$;
@@ -76,6 +79,15 @@ declare v_err text := trip.check_code(p_code);
 begin
   if v_err is not null then return json_build_object('ok', false, 'error', v_err); end if;
   return trip.state();
+end $$;
+
+-- Gruppenfoto, nur mit gültigem Code.
+create or replace function public.trip_photo(p_code text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare v_err text := trip.check_code(p_code);
+begin
+  if v_err is not null then return json_build_object('ok', false, 'error', v_err); end if;
+  return (select json_build_object('ok', true, 'photo', photo) from trip.config);
 end $$;
 
 create or replace function public.trip_save(p_code text, p_name text, p_days date[], p_cannot boolean)
@@ -119,6 +131,8 @@ end $$;
 
 revoke all on all functions in schema trip from public;
 revoke all on function public.trip_state(text) from public;
+revoke all on function public.trip_photo(text) from public;
 revoke all on function public.trip_save(text, text, date[], boolean) from public;
 grant execute on function public.trip_state(text) to anon;
+grant execute on function public.trip_photo(text) to anon;
 grant execute on function public.trip_save(text, text, date[], boolean) to anon;
